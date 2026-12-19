@@ -9,13 +9,11 @@ CONFIG = "config.json"
 STATE = "state.json"
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                  "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) "
+                  "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 "
+                  "Mobile/15E148 Safari/604.1",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.5",
-    "Referer": "https://www.avito.ru/",
-    "Cache-Control": "no-cache",
-    "Connection": "keep-alive",
 }
 
 SESSION = requests.Session()
@@ -51,26 +49,31 @@ def send(text):
         except Exception as e:
             print("Telegram error:", e)
 
-def fetch_html(url, attempts=3):
-    """Загружает страницу с повторами: 429 и сетевые ошибки не роняют прогон."""
-    last_err = None
-    for i in range(attempts):
-        try:
-            r = SESSION.get(url, timeout=20)
-            if r.status_code == 429:
-                wait = 20 * (i + 1) + random.uniform(2, 8)
-                print("Avito: 429, попытка", i + 1, "из", attempts,
-                      "- жду", round(wait), "сек.")
-                time.sleep(wait)
-                last_err = RuntimeError("Avito: 429, слишком часто")
-                continue
-            r.raise_for_status()
-            return r.text
-        except requests.RequestException as e:
-            print("Сетевая ошибка (попытка", i + 1, "из", attempts, "):", e)
-            last_err = e
-            time.sleep(15 * (i + 1))
-    raise last_err
+def fetch_once(url):
+    r = SESSION.get(url, timeout=20)
+    if r.status_code == 429:
+        raise RuntimeError("429")
+    r.raise_for_status()
+    return r.text
+
+def fetch_html(url):
+    """Пробует www-версию, при отказе — мобильную m.avito.ru."""
+    urls = [url]
+    if url.startswith("https://www.avito.ru"):
+        urls.append(url.replace("https://www.avito.ru", "https://m.avito.ru"))
+    last = None
+    for u in urls:
+        for i in range(2):
+            try:
+                html = fetch_once(u)
+                if html:
+                    print("Загружено:", u[:60])
+                    return html
+            except Exception as e:
+                print("Не вышло:", u[:60], e)
+                last = e
+                time.sleep(20 * (i + 1) + random.uniform(2, 8))
+    raise last or RuntimeError("Загрузка не удалась")
 
 def get_items(url):
     html = fetch_html(url)
