@@ -2,7 +2,7 @@ name: Avito monitor
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/20 * * * *'
   workflow_dispatch:
 
 jobs:
